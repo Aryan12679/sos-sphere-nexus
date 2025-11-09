@@ -2,6 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  :root {
+    --background: 222 84% 5%;
+    --foreground: 210 40% 98%;
+    --card: 222 47% 11%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 47% 11%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 222 47% 11%;
+    --secondary: 217 33% 17%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 223 47% 11%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 217 33% 17%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217 33% 17%;
+    --input: 217 33% 17%;
+    --ring: 217 91% 60%;
+    --radius: 0.5rem;
+    
+    /* Emergency color system */
+    --emergency-crime: 0 84% 60%;
+    --emergency-crime-foreground: 0 0% 100%;
+    --emergency-accident: 43 96% 56%;
+    --emergency-accident-foreground: 0 0% 0%;
+    --emergency-disaster: 217 91% 60%;
+    --emergency-disaster-foreground: 0 0% 100%;
+    
+    /* Status colors */
+    --status-pending: 43 96% 56%;
+    --status-active: 0 84% 60%;
+    --status-resolved: 142 76% 36%;
+    --status-cancelled: 215 20% 65%;
+    
+    /* Responder status */
+    --responder-online: 142 76% 36%;
+    --responder-busy: 43 96% 56%;
+    --responder-offline: 215 20% 65%;
+  }
+
+  .dark {
+    --background: 222 84% 5%;
+    --foreground: 210 40% 98%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
 */

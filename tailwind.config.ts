@@ -57,6 +57,25 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        emergency: {
+          crime: "hsl(var(--emergency-crime))",
+          'crime-foreground': "hsl(var(--emergency-crime-foreground))",
+          accident: "hsl(var(--emergency-accident))",
+          'accident-foreground': "hsl(var(--emergency-accident-foreground))",
+          disaster: "hsl(var(--emergency-disaster))",
+          'disaster-foreground': "hsl(var(--emergency-disaster-foreground))",
+        },
+        status: {
+          pending: "hsl(var(--status-pending))",
+          active: "hsl(var(--status-active))",
+          resolved: "hsl(var(--status-resolved))",
+          cancelled: "hsl(var(--status-cancelled))",
+        },
+        responder: {
+          online: "hsl(var(--responder-online))",
+          busy: "hsl(var(--responder-busy))",
+          offline: "hsl(var(--responder-offline))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
