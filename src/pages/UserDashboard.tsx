@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "@/hooks/useLocation";
+import { useReverseGeocode } from "@/hooks/useReverseGeocode";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   AlertCircle, 
@@ -17,11 +18,22 @@ import {
   History,
   Mic,
   LogOut,
-  User
+  User,
+  RefreshCw,
+  Hospital,
+  Radio
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { generateQRCode } from "@/utils/qrcode";
+import Map from "@/components/Map";
+import NearbyServices from "@/components/NearbyServices";
+import { 
+  findNearbyHospitals, 
+  findNearbyPoliceStations, 
+  findDisasterReliefCenters,
+  PlaceResult 
+} from "@/services/placesApi";
 
 type EmergencyCategory = 'accident' | 'crime' | 'disaster';
 type SosStatus = 'pending' | 'active' | 'resolved' | 'cancelled';
@@ -37,8 +49,12 @@ interface SosEvent {
 }
 
 const UserDashboard = () => {
-  const { user, signOut } = useAuth();
-  const { location, loading: locationLoading } = useLocation();
+  const { user, signOut, loading: authLoading } = useAuth();
+  const { location, loading: locationLoading, refetch: refetchLocation } = useLocation(true); // Enable real-time tracking
+  const { address, loading: addressLoading } = useReverseGeocode(
+    location?.latitude || null,
+    location?.longitude || null
+  );
   const { toast } = useToast();
   const navigate = useNavigate();
   
@@ -46,12 +62,157 @@ const UserDashboard = () => {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<EmergencyCategory | null>(null);
+  const [lastAddress, setLastAddress] = useState<string>("");
+  
+  // Nearby services state
+  const [nearbyHospitals, setNearbyHospitals] = useState<PlaceResult[]>([]);
+  const [nearbyPolice, setNearbyPolice] = useState<PlaceResult[]>([]);
+  const [nearbyDisasterRelief, setNearbyDisasterRelief] = useState<PlaceResult[]>([]);
+  const [loadingHospitals, setLoadingHospitals] = useState(false);
+  const [loadingPolice, setLoadingPolice] = useState(false);
+  const [loadingDisasterRelief, setLoadingDisasterRelief] = useState(false);
+  const [hospitalRadius, setHospitalRadius] = useState(10000);
+  const [policeRadius, setPoliceRadius] = useState(10000);
+  const [disasterRadius, setDisasterRadius] = useState(15000);
+
+  // Show toast when address updates
+  useEffect(() => {
+    if (address?.formattedAddress && address.formattedAddress !== lastAddress && lastAddress !== "") {
+      toast({
+        title: "📍 Location Updated",
+        description: `You are now at: ${address.area || address.locality || address.city}`,
+      });
+    }
+    if (address?.formattedAddress) {
+      setLastAddress(address.formattedAddress);
+    }
+  }, [address?.formattedAddress]);
+
+  // Load nearby services when location changes
+  useEffect(() => {
+    if (location) {
+      // Wait for Google Maps Places library to be loaded
+      const checkAndLoad = () => {
+        if (window.google && window.google.maps && window.google.maps.places) {
+          console.log('Google Maps Places library is ready');
+          loadNearbyServices();
+        } else {
+          console.log('Waiting for Google Maps Places library...');
+          setTimeout(checkAndLoad, 1000);
+        }
+      };
+      
+      const timer = setTimeout(checkAndLoad, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [location?.latitude, location?.longitude]);
+
+  const loadNearbyServices = async () => {
+    if (!location) return;
+    
+    // Double check that Google Maps Places is loaded
+    if (!window.google || !window.google.maps || !window.google.maps.places) {
+      console.error('Google Maps Places library not loaded yet');
+      return;
+    }
+
+    console.log('Loading nearby services for location:', location);
+
+    // Load hospitals
+    setLoadingHospitals(true);
+    try {
+      const hospitals = await findNearbyHospitals(location.latitude, location.longitude, hospitalRadius);
+      setNearbyHospitals(hospitals);
+    } catch (error) {
+      console.error('Error loading hospitals:', error);
+    } finally {
+      setLoadingHospitals(false);
+    }
+
+    // Load police stations
+    setLoadingPolice(true);
+    try {
+      const police = await findNearbyPoliceStations(location.latitude, location.longitude, policeRadius);
+      setNearbyPolice(police);
+    } catch (error) {
+      console.error('Error loading police stations:', error);
+    } finally {
+      setLoadingPolice(false);
+    }
+
+    // Load disaster relief centers
+    setLoadingDisasterRelief(true);
+    try {
+      const relief = await findDisasterReliefCenters(location.latitude, location.longitude, disasterRadius);
+      setNearbyDisasterRelief(relief);
+    } catch (error) {
+      console.error('Error loading disaster relief centers:', error);
+    } finally {
+      setLoadingDisasterRelief(false);
+    }
+  };
+
+  // Reload hospitals when radius changes
+  useEffect(() => {
+    if (location && window.google?.maps?.places) {
+      setLoadingHospitals(true);
+      findNearbyHospitals(location.latitude, location.longitude, hospitalRadius)
+        .then(setNearbyHospitals)
+        .catch((err) => console.error('Error loading hospitals:', err))
+        .finally(() => setLoadingHospitals(false));
+    }
+  }, [hospitalRadius]);
+
+  // Reload police when radius changes
+  useEffect(() => {
+    if (location && window.google?.maps?.places) {
+      setLoadingPolice(true);
+      findNearbyPoliceStations(location.latitude, location.longitude, policeRadius)
+        .then(setNearbyPolice)
+        .catch((err) => console.error('Error loading police:', err))
+        .finally(() => setLoadingPolice(false));
+    }
+  }, [policeRadius]);
+
+  // Reload disaster relief when radius changes
+  useEffect(() => {
+    if (location && window.google?.maps?.places) {
+      setLoadingDisasterRelief(true);
+      findDisasterReliefCenters(location.latitude, location.longitude, disasterRadius)
+        .then(setNearbyDisasterRelief)
+        .catch((err) => console.error('Error loading disaster relief:', err))
+        .finally(() => setLoadingDisasterRelief(false));
+    }
+  }, [disasterRadius]);
 
   useEffect(() => {
     if (!user) {
       navigate("/auth");
     }
   }, [user, navigate]);
+
+  // Show loading state while checking auth
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <div className="animate-spin h-12 w-12 border-4 border-primary border-t-transparent rounded-full mx-auto"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Redirect if no user (will also trigger useEffect navigation)
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center space-y-4">
+          <p className="text-muted-foreground">Redirecting to login...</p>
+        </div>
+      </div>
+    );
+  }
 
   useEffect(() => {
     loadSosEvents();
@@ -267,8 +428,6 @@ const UserDashboard = () => {
     }
   };
 
-  if (!user) return null;
-
   return (
     <div className="min-h-screen bg-background p-4">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -312,12 +471,12 @@ const UserDashboard = () => {
         {/* Emergency Triggers */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card 
-            className="cursor-pointer hover:shadow-lg transition-all border-emergency-accident"
+            className="cursor-pointer hover-lift transition-all border-emergency-accident bg-yellow-50/50"
             onClick={() => triggerSOS('accident')}
           >
             <CardHeader>
               <div className="flex items-center justify-between">
-                <Car className="h-8 w-8 text-emergency-accident" />
+                <Car className="h-8 w-8 text-emergency-accident transition-transform duration-300 hover:scale-110" />
                 <Badge className={getCategoryColor('accident')}>Accident</Badge>
               </div>
               <CardTitle className="text-lg">Vehicle Accident</CardTitle>
@@ -325,7 +484,7 @@ const UserDashboard = () => {
             </CardHeader>
             <CardContent>
               <Button 
-                className="w-full bg-emergency-accident hover:bg-emergency-accident/90 text-emergency-accident-foreground"
+                className="w-full sos-button bg-emergency-accident hover:bg-emergency-accident/90 text-emergency-accident-foreground hover-brighten button-press"
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerSOS('accident', true);
@@ -337,12 +496,12 @@ const UserDashboard = () => {
           </Card>
 
           <Card 
-            className="cursor-pointer hover:shadow-lg transition-all border-emergency-crime"
+            className="cursor-pointer hover-lift transition-all border-emergency-crime bg-red-50/50"
             onClick={() => triggerSOS('crime')}
           >
             <CardHeader>
               <div className="flex items-center justify-between">
-                <Shield className="h-8 w-8 text-emergency-crime" />
+                <Shield className="h-8 w-8 text-emergency-crime transition-transform duration-300 hover:scale-110" />
                 <Badge className={getCategoryColor('crime')}>Crime</Badge>
               </div>
               <CardTitle className="text-lg">Crime / Suspect</CardTitle>
@@ -350,7 +509,7 @@ const UserDashboard = () => {
             </CardHeader>
             <CardContent>
               <Button 
-                className="w-full bg-emergency-crime hover:bg-emergency-crime/90 text-emergency-crime-foreground"
+                className="w-full sos-button sos-button-crime bg-emergency-crime hover:bg-emergency-crime/90 text-emergency-crime-foreground hover-brighten button-press"
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerSOS('crime', true);
@@ -362,12 +521,12 @@ const UserDashboard = () => {
           </Card>
 
           <Card 
-            className="cursor-pointer hover:shadow-lg transition-all border-emergency-disaster"
+            className="cursor-pointer hover-lift transition-all border-emergency-disaster bg-blue-50/50"
             onClick={() => triggerSOS('disaster')}
           >
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CloudRain className="h-8 w-8 text-emergency-disaster" />
+                <CloudRain className="h-8 w-8 text-emergency-disaster transition-transform duration-300 hover:scale-110" />
                 <Badge className={getCategoryColor('disaster')}>Disaster</Badge>
               </div>
               <CardTitle className="text-lg">Natural Disaster</CardTitle>
@@ -375,7 +534,7 @@ const UserDashboard = () => {
             </CardHeader>
             <CardContent>
               <Button 
-                className="w-full bg-emergency-disaster hover:bg-emergency-disaster/90 text-emergency-disaster-foreground"
+                className="w-full sos-button bg-emergency-disaster hover:bg-emergency-disaster/90 text-emergency-disaster-foreground hover-brighten button-press"
                 onClick={(e) => {
                   e.stopPropagation();
                   triggerSOS('disaster', true);
@@ -388,13 +547,13 @@ const UserDashboard = () => {
         </div>
 
         {/* Voice Assistant */}
-        <Card>
+        <Card className="bg-slate-900 text-white">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-white">
               <Mic className="h-5 w-5" />
               Voice Assistant
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-slate-300">
               Say keywords like "help", "accident", "crime", or "disaster"
             </CardDescription>
           </CardHeader>
@@ -403,11 +562,11 @@ const UserDashboard = () => {
               onClick={startVoiceDetection}
               disabled={isListening}
               variant={isListening ? "destructive" : "default"}
-              className="w-full"
+              className={`w-full transition-all duration-300 ${isListening ? 'animate-pulse-subtle' : 'hover-brighten'}`}
             >
               {isListening ? (
                 <>
-                  <Mic className="h-4 w-4 mr-2 animate-pulse" />
+                  <Mic className="h-4 w-4 mr-2 animate-pulse-subtle" />
                   Listening...
                 </>
               ) : (
@@ -420,34 +579,223 @@ const UserDashboard = () => {
           </CardContent>
         </Card>
 
-        {/* Location Status */}
+        {/* Location Status with Map */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <MapPin className="h-5 w-5" />
-              Current Location
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="h-5 w-5" />
+                Current Location
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={(e) => {
+                  const target = e.currentTarget;
+                  const icon = target.querySelector('svg');
+                  if (icon) {
+                    icon.classList.add('animate-spin-360');
+                    setTimeout(() => icon.classList.remove('animate-spin-360'), 600);
+                  }
+                  refetchLocation();
+                  toast({
+                    title: "Refreshing Location",
+                    description: "Fetching latest GPS coordinates...",
+                  });
+                }}
+                disabled={locationLoading}
+              >
+                <RefreshCw className={`h-4 w-4 ${locationLoading ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             {locationLoading ? (
               <p className="text-muted-foreground">Loading location...</p>
             ) : location ? (
-              <div className="space-y-2">
-                <p className="text-sm">
-                  <span className="font-semibold">Latitude:</span> {location.latitude.toFixed(6)}
-                </p>
-                <p className="text-sm">
-                  <span className="font-semibold">Longitude:</span> {location.longitude.toFixed(6)}
-                </p>
-                <Badge variant="outline" className="bg-responder-online">
-                  Location Active
-                </Badge>
+              <div className="space-y-4">
+                {/* Address Information */}
+                {addressLoading ? (
+                  <div className="p-4 bg-muted/50 rounded-lg">
+                    <p className="text-sm text-muted-foreground animate-pulse">Fetching address...</p>
+                  </div>
+                ) : address ? (
+                  <div className="p-4 bg-primary/5 rounded-lg border border-primary/20 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <MapPin className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <p className="font-semibold text-lg">{address.formattedAddress}</p>
+                        {address.area && (
+                          <p className="text-sm text-muted-foreground">
+                            <span className="font-semibold">Area:</span> {address.area}
+                          </p>
+                        )}
+                        {address.locality && address.locality !== address.area && (
+                          <p className="text-sm text-muted-foreground">
+                            <span className="font-semibold">Locality:</span> {address.locality}
+                          </p>
+                        )}
+                        {address.city && (
+                          <p className="text-sm text-muted-foreground">
+                            <span className="font-semibold">City:</span> {address.city}
+                          </p>
+                        )}
+                        {address.state && (
+                          <p className="text-sm text-muted-foreground">
+                            <span className="font-semibold">State:</span> {address.state}
+                          </p>
+                        )}
+                        {address.postalCode && (
+                          <p className="text-sm">
+                            <span className="font-semibold">Pincode:</span>{" "}
+                            <span className="text-primary font-bold text-base">{address.postalCode}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Coordinates */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">Latitude</p>
+                    <p className="text-sm font-mono font-semibold">{location.latitude.toFixed(6)}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">Longitude</p>
+                    <p className="text-sm font-mono font-semibold">{location.longitude.toFixed(6)}</p>
+                  </div>
+                </div>
+
+                {location.accuracy && (
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-semibold">Accuracy:</span> ±{location.accuracy.toFixed(0)}m
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex h-3 w-3">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                      </div>
+                      <Badge variant="outline" className="bg-responder-online">
+                        Live Tracking
+                      </Badge>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Google Map */}
+                <div className="rounded-lg overflow-hidden border">
+                  <Map
+                    latitude={location.latitude}
+                    longitude={location.longitude}
+                    zoom={16}
+                    height="400px"
+                    showAccuracyCircle={true}
+                    accuracy={location.accuracy}
+                    address={address?.formattedAddress}
+                    markers={sosEvents.slice(0, 5).map(event => ({
+                      lat: event.latitude,
+                      lng: event.longitude,
+                      title: `${event.category.toUpperCase()} - ${event.status}`,
+                      category: event.category,
+                    }))}
+                  />
+                </div>
               </div>
             ) : (
               <p className="text-destructive">Location not available</p>
             )}
           </CardContent>
         </Card>
+
+        {/* Nearby Emergency Services */}
+        {location && (
+          <>
+            <NearbyServices
+              places={nearbyHospitals}
+              title="Nearby Hospitals"
+              description="Find the nearest medical facilities for accidents and emergencies"
+              loading={loadingHospitals}
+              icon={<Hospital className="h-5 w-5 text-red-500" />}
+              color="border-red-200 bg-red-50/50"
+              currentRadius={hospitalRadius}
+              onRadiusChange={setHospitalRadius}
+            />
+
+            <NearbyServices
+              places={nearbyPolice}
+              title="Nearby Police Stations"
+              description="Find the nearest police stations to report crimes or seek help"
+              loading={loadingPolice}
+              icon={<Shield className="h-5 w-5 text-blue-500" />}
+              color="border-blue-200 bg-blue-50/50"
+              currentRadius={policeRadius}
+              onRadiusChange={setPoliceRadius}
+            />
+
+            <NearbyServices
+              places={nearbyDisasterRelief}
+              title="Disaster Relief Centers"
+              description="Find disaster relief organizations and emergency services"
+              loading={loadingDisasterRelief}
+              icon={<Radio className="h-5 w-5 text-purple-500" />}
+              color="border-purple-200 bg-purple-50/50"
+              currentRadius={disasterRadius}
+              onRadiusChange={setDisasterRadius}
+            />
+
+            {/* Official Emergency Resources */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertCircle className="h-5 w-5 text-orange-500" />
+                  Official Emergency Resources
+                </CardTitle>
+                <CardDescription>
+                  Direct links to government emergency services
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-3">
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => window.open('https://ndma.gov.in/', '_blank')}
+                  >
+                    <AlertCircle className="h-4 w-4 mr-2" />
+                    National Disaster Management Authority (NDMA)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => window.location.href = 'tel:112'}
+                  >
+                    <Phone className="h-4 w-4 mr-2" />
+                    Call 112 - National Emergency Number
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => window.location.href = 'tel:100'}
+                  >
+                    <Shield className="h-4 w-4 mr-2" />
+                    Call 100 - Police
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => window.location.href = 'tel:102'}
+                  >
+                    <Hospital className="h-4 w-4 mr-2" />
+                    Call 102 - Ambulance
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
 
         {/* SOS History */}
         <Card>

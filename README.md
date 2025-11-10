@@ -1,8 +1,36 @@
-# Welcome to your Lovable project
+# SOSphere Nexus - Emergency Response System
 
 ## Project info
 
 **URL**: https://lovable.dev/projects/a65cacce-7d57-498d-b11e-bc36435a426c
+
+## 🚨 About SOSphere Nexus
+
+SOSphere Nexus is a comprehensive emergency response system that enables users to quickly report emergencies and get help. The application features:
+
+- **Real-time Location Tracking**: GPS-based location monitoring with Google Maps integration
+- **Emergency Categories**: Accident, Crime, and Disaster reporting
+- **Voice Recognition**: Hands-free emergency reporting using voice commands
+- **Auto-Timer SOS**: Automatic emergency alert with countdown
+- **QR Code Generation**: Unique QR codes for each emergency event
+- **Interactive Maps**: Visual representation of current location and emergency events
+- **Dashboard**: Separate dashboards for users and administrators
+
+## 🗺️ Google Maps Integration
+
+The application integrates Google Maps API for real-time location tracking and visualization:
+
+- **Current Location**: Displays user's real-time GPS coordinates on an interactive map
+- **Accuracy Circle**: Visual representation of location accuracy
+- **Emergency Markers**: Color-coded markers for different emergency types
+  - 🟠 Orange: Accidents
+  - 🔴 Red: Crime
+  - 🟣 Purple: Disasters
+- **Info Windows**: Click on markers to view emergency details
+
+**API Key**: Configured in `.env` as `VITE_GOOGLE_MAPS_API_KEY`
+
+For detailed information about the Maps integration, see [MAPS_INTEGRATION.md](./MAPS_INTEGRATION.md)
 
 ## How can I edit this code?
 
@@ -54,11 +82,14 @@ npm run dev
 
 This project is built with:
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+- **Frontend Framework**: Vite + React + TypeScript
+- **UI Components**: shadcn-ui
+- **Styling**: Tailwind CSS
+- **Maps**: Google Maps JavaScript API (@react-google-maps/api)
+- **Backend**: Supabase (Authentication, Database, Real-time subscriptions)
+- **State Management**: React Query (@tanstack/react-query)
+- **Geolocation**: Browser Geolocation API with real-time tracking
+- **Voice Recognition**: Web Speech API
 
 ## How can I deploy this project?
 
